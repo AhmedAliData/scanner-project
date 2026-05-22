@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scanning your device...</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f5f5f7; min-height: 100vh; padding: 1.5rem 1rem 3rem; color: #1a1a1a; }
+    .header { text-align: center; padding: 2rem 0 1.5rem; }
+    .header h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 6px; }
+    .header p { color: #666; font-size: 0.9rem; }
+    .status-wrap { text-align: center; margin-bottom: 1.2rem; }
+    .status { font-size: 0.85rem; padding: 8px 16px; border-radius: 20px; display: inline-block; }
+    .sending  { background: #fff3cd; color: #856404; }
+    .success  { background: #d1e7dd; color: #0a3622; }
+    .error    { background: #f8d7da; color: #58151c; }
+
+    /* Location permission box */
+    .loc-box {
+      background: #fff;
+      border: 2px solid #6c63ff;
+      border-radius: 16px;
+      padding: 1.5rem;
+      margin: 0 auto 1.2rem;
+      max-width: 480px;
+      text-align: center;
+    }
+    .loc-box .icon { font-size: 2.5rem; margin-bottom: 0.5rem; }
+    .loc-box h2 { font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
+    .loc-box p { font-size: 0.85rem; color: #555; margin-bottom: 1rem; line-height: 1.5; }
+    .btn-allow {
+      background: #6c63ff; color: #fff;
+      border: none; border-radius: 12px;
+      padding: 12px 32px; font-size: 1rem; font-weight: 700;
+      cursor: pointer; width: 100%; margin-bottom: 8px;
+    }
+    .btn-allow:hover { background: #5a52d5; }
+    .btn-skip {
+      background: none; border: none;
+      color: #999; font-size: 0.82rem; cursor: pointer; width: 100%;
+    }
+    .btn-skip:hover { color: #555; }
+
+    /* GPS status */
+    .gps-status {
+      background: #fff;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin: 0 auto 1rem;
+      max-width: 480px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.88rem;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    }
+    .gps-icon { font-size: 1.3rem; }
+    .gps-text { flex: 1; }
+    .gps-coords { font-weight: 600; color: #6c63ff; font-size: 0.8rem; margin-top: 2px; }
+
+    .section { background: #fff; border-radius: 16px; padding: 1.2rem 1.4rem; margin: 0 auto 1rem; max-width: 480px; box-shadow: 0 1px 4px rgba(0,0,0,0.07); }
+    .section-title { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #888; margin-bottom: 0.9rem; }
+    .row { display: flex; justify-content: space-between; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid #f0f0f0; font-size: 0.9rem; gap: 12px; }
+    .row:last-child { border-bottom: none; }
+    .row-key { color: #555; flex-shrink: 0; min-width: 120px; }
+    .row-val { font-weight: 500; text-align: right; word-break: break-all; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; }
+    .badge-mobile  { background: #ede9fe; color: #5b21b6; }
+    .badge-desktop { background: #dbeafe; color: #1e40af; }
+
+    .loader { display: flex; align-items: center; justify-content: center; gap: 8px; color: #888; font-size: 0.9rem; padding: 2rem 0; }
+    .spinner { width: 20px; height: 20px; border: 2px solid #ddd; border-top-color: #6c63ff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #content { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📡 Device Scanner</h1>
+  <p>Collecting your device information...</p>
+</div>
+
+<div class="status-wrap">
+  <span class="status sending" id="status-badge">Collecting data...</span>
+</div>
+
+<!-- Location Permission Box -->
+<div class="loc-box" id="loc-box">
+  <div class="icon">📍</div>
+  <h2>Allow Location Access?</h2>
+  <p>This app would like to know your current location. Your coordinates will be saved for this session.</p>
+  <button class="btn-allow" onclick="requestLocation()">📍 Allow Location</button>
+  <button class="btn-skip" onclick="skipLocation()">Skip — don't share location</button>
+</div>
+
+<!-- GPS Status (shown after decision) -->
+<div class="gps-status" id="gps-status" style="display:none;">
+  <span class="gps-icon" id="gps-icon">📍</span>
+  <div class="gps-text">
+    <div id="gps-label">Getting location...</div>
+    <div class="gps-coords" id="gps-coords"></div>
+  </div>
+</div>
+
+<div id="loader" class="loader" style="display:none;">
+  <div class="spinner"></div> Saving your data...
+</div>
+
+<div id="content">
+  <div class="section">
+    <div class="section-title">🖥 Device &amp; Browser</div>
+    <div id="rows-device"></div>
+  </div>
+  <div class="section">
+    <div class="section-title">🌐 Network</div>
+    <div id="rows-network"></div>
+  </div>
+  <div class="section">
+    <div class="section-title">📺 Screen</div>
+    <div id="rows-screen"></div>
+  </div>
+  <div class="section">
+    <div class="section-title">🕐 Time &amp; Locale</div>
+    <div id="rows-location"></div>
+  </div>
+</div>
+
+<script>
+let deviceData = {};
+
+function row(label, value) {
+  return `<div class="row"><span class="row-key">${label}</span><span class="row-val">${value ?? 'N/A'}</span></div>`;
+}
+
+function getOS(ua) {
+  if (/iPhone|iPad/.test(ua)) return 'iOS';
+  if (/Android/.test(ua))     return 'Android';
+  if (/Windows/.test(ua))     return 'Windows';
+  if (/Mac OS X/.test(ua))    return 'macOS';
+  if (/Linux/.test(ua))       return 'Linux';
+  return 'Unknown';
+}
+
+function getBrowser(ua) {
+  if (/Firefox\/(\S+)/.test(ua))         return ['Firefox', ua.match(/Firefox\/(\S+)/)[1]];
+  if (/Edg\/(\S+)/.test(ua))             return ['Edge',    ua.match(/Edg\/(\S+)/)[1]];
+  if (/OPR\/(\S+)/.test(ua))             return ['Opera',   ua.match(/OPR\/(\S+)/)[1]];
+  if (/Chrome\/(\S+)/.test(ua))          return ['Chrome',  ua.match(/Chrome\/(\S+)/)[1]];
+  if (/Version\/(\S+).*Safari/.test(ua)) return ['Safari',  ua.match(/Version\/(\S+)/)[1]];
+  return ['Unknown', ''];
+}
+
+function collectDeviceData() {
+  const ua = navigator.userAgent;
+  const isMobile = /Mobi|Android|iPhone|iPad/i.test(ua);
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
+  const [browser, bVersion] = getBrowser(ua);
+  const os = getOS(ua);
+
+  deviceData = {
+    device_type: isMobile ? 'Mobile' : 'Desktop',
+    os, browser, browser_version: bVersion,
+    platform: navigator.platform || 'Unknown',
+    vendor: navigator.vendor || 'Unknown',
+    user_agent: ua,
+    connection_type: conn.effectiveType || conn.type || 'Unknown',
+    downlink: conn.downlink || null,
+    rtt: conn.rtt || null,
+    online: navigator.onLine,
+    screen_width: screen.width, screen_height: screen.height,
+    viewport_width: window.innerWidth, viewport_height: window.innerHeight,
+    color_depth: screen.colorDepth, pixel_ratio: window.devicePixelRatio,
+    orientation: screen.orientation?.type || 'Unknown',
+    touch_points: navigator.maxTouchPoints,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    language: navigator.language,
+    languages: (navigator.languages || []).join(', '),
+    local_time: new Date().toLocaleString(),
+    cookies_enabled: navigator.cookieEnabled,
+    do_not_track: navigator.doNotTrack || 'unset',
+    latitude: null, longitude: null, accuracy: null,
+    location_status: 'pending'
+  };
+
+  // Render device info on page
+  const isMob = isMobile;
+  document.getElementById('rows-device').innerHTML =
+    row('Device', `<span class="badge badge-${isMob?'mobile':'desktop'}">${isMob?'📱 Mobile':'💻 Desktop'}</span>`) +
+    row('OS', os) + row('Browser', `${browser} ${bVersion}`) +
+    row('Platform', deviceData.platform) + row('Vendor', deviceData.vendor);
+
+  document.getElementById('rows-network').innerHTML =
+    row('Connection', deviceData.connection_type) +
+    row('Downlink', deviceData.downlink ? deviceData.downlink + ' Mbps' : 'N/A') +
+    row('RTT', deviceData.rtt ? deviceData.rtt + ' ms' : 'N/A') +
+    row('Online', deviceData.online ? '✅ Yes' : '❌ No');
+
+  document.getElementById('rows-screen').innerHTML =
+    row('Screen', `${screen.width}×${screen.height}`) +
+    row('Viewport', `${window.innerWidth}×${window.innerHeight}`) +
+    row('Pixel Ratio', deviceData.pixel_ratio + '×') +
+    row('Touch Points', deviceData.touch_points);
+
+  document.getElementById('rows-location').innerHTML =
+    row('Timezone', deviceData.timezone) +
+    row('Language', deviceData.language) +
+    row('Local Time', deviceData.local_time);
+}
+
+function requestLocation() {
+  document.getElementById('loc-box').style.display = 'none';
+  document.getElementById('gps-status').style.display = 'flex';
+  document.getElementById('gps-label').textContent = '📡 Getting your location...';
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      deviceData.latitude        = pos.coords.latitude;
+      deviceData.longitude       = pos.coords.longitude;
+      deviceData.accuracy        = pos.coords.accuracy;
+      deviceData.location_status = 'granted';
+
+      document.getElementById('gps-icon').textContent   = '✅';
+      document.getElementById('gps-label').textContent  = 'Location captured!';
+      document.getElementById('gps-coords').textContent =
+        `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)} (±${Math.round(pos.coords.accuracy)}m)`;
+
+      sendData();
+    },
+    (err) => {
+      deviceData.location_status = 'denied';
+      document.getElementById('gps-icon').textContent  = '❌';
+      document.getElementById('gps-label').textContent = 'Location denied — saving other data';
+      sendData();
+    },
+    { enableHighAccuracy: true, timeout: 15000 }
+  );
+}
+
+function skipLocation() {
+  deviceData.location_status = 'skipped';
+  document.getElementById('loc-box').style.display   = 'none';
+  document.getElementById('gps-status').style.display = 'flex';
+  document.getElementById('gps-icon').textContent     = '⏭';
+  document.getElementById('gps-label').textContent    = 'Location skipped';
+  sendData();
+}
+
+async function sendData() {
+  document.getElementById('loader').style.display  = 'block';
+  document.getElementById('content').style.display = 'block';
+
+  try {
+    const res    = await fetch('/api/collect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(deviceData)
+    });
+    const result = await res.json();
+    const badge  = document.getElementById('status-badge');
+    if (result.success) {
+      badge.textContent = '✅ Data saved to database!';
+      badge.className   = 'status success';
+    } else {
+      badge.textContent = '⚠️ ' + result.error;
+      badge.className   = 'status error';
+    }
+  } catch(e) {
+    document.getElementById('status-badge').textContent = '⚠️ Could not reach server';
+    document.getElementById('status-badge').className   = 'status error';
+  }
+  document.getElementById('loader').style.display = 'none';
+}
+
+// Collect device info on load, show location prompt
+collectDeviceData();
+</script>
+</body>
+</html>

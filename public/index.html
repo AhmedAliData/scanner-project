@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Device Scanner — QR Code</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff;
+    }
+    .card {
+      background: rgba(255,255,255,0.07);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 24px;
+      padding: 3rem 2.5rem;
+      text-align: center;
+      max-width: 440px;
+      width: 90%;
+    }
+    h1 { font-size: 1.8rem; margin-bottom: 0.4rem; font-weight: 700; }
+    .sub { color: rgba(255,255,255,0.6); font-size: 0.95rem; margin-bottom: 2rem; }
+    #qr-img {
+      width: 240px; height: 240px;
+      border-radius: 16px;
+      background: #fff;
+      padding: 12px;
+      margin: 0 auto 1.5rem;
+      display: block;
+    }
+    #scan-url {
+      font-size: 0.8rem;
+      color: rgba(255,255,255,0.5);
+      word-break: break-all;
+      margin-bottom: 1.5rem;
+      background: rgba(0,0,0,0.3);
+      padding: 8px 12px;
+      border-radius: 8px;
+    }
+    .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    a.btn, button.btn {
+      padding: 10px 22px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    a.btn:hover, button.btn:hover { opacity: 0.85; }
+    .btn-primary { background: #6c63ff; color: #fff; }
+    .btn-outline { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.4); }
+    .stat-row {
+      display: flex; gap: 12px; margin-top: 1.5rem; justify-content: center;
+    }
+    .stat {
+      background: rgba(0,0,0,0.3);
+      border-radius: 12px;
+      padding: 12px 20px;
+      flex: 1;
+    }
+    .stat-num { font-size: 1.6rem; font-weight: 700; color: #a78bfa; }
+    .stat-label { font-size: 0.75rem; color: rgba(255,255,255,0.5); margin-top: 2px; }
+    #loading { color: rgba(255,255,255,0.5); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>📷 Device Scanner</h1>
+  <p class="sub">Share this QR code — scan to collect device info</p>
+
+  <p id="loading">Generating QR code...</p>
+  <img id="qr-img" style="display:none;" alt="QR Code" />
+  <p id="scan-url"></p>
+
+  <div class="btns">
+    <a href="/dashboard" class="btn btn-primary">📊 View Dashboard</a>
+    <button class="btn btn-outline" onclick="downloadQR()">⬇ Download QR</button>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat">
+      <div class="stat-num" id="total-count">—</div>
+      <div class="stat-label">Total Scans</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num" id="today-count">—</div>
+      <div class="stat-label">Today</div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadQR() {
+  const res  = await fetch('/api/qr');
+  const data = await res.json();
+  document.getElementById('loading').style.display = 'none';
+  const img = document.getElementById('qr-img');
+  img.src = data.qr;
+  img.style.display = 'block';
+  document.getElementById('scan-url').textContent = data.url;
+}
+
+async function loadStats() {
+  const res  = await fetch('/api/scans');
+  const data = await res.json();
+  document.getElementById('total-count').textContent = data.length;
+  const today = new Date().toDateString();
+  const todayCount = data.filter(s => new Date(s.scanned_at).toDateString() === today).length;
+  document.getElementById('today-count').textContent = todayCount;
+}
+
+function downloadQR() {
+  const img = document.getElementById('qr-img');
+  const a   = document.createElement('a');
+  a.href = img.src;
+  a.download = 'scanner-qr.png';
+  a.click();
+}
+
+loadQR();
+loadStats();
+setInterval(loadStats, 5000);
+</script>
+</body>
+</html>

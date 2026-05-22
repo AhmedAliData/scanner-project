@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scanner Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f13;
+      color: #e0e0e0;
+      min-height: 100vh;
+    }
+
+    /* ── Topbar ── */
+    .topbar {
+      background: #18181f;
+      border-bottom: 1px solid #2a2a35;
+      padding: 0 1.5rem;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky; top: 0; z-index: 10;
+    }
+    .topbar h1 { font-size: 1rem; font-weight: 600; }
+    .topbar-right { display: flex; gap: 10px; align-items: center; }
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #22c55e;
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    .live-label { font-size: 0.8rem; color: #22c55e; }
+    button {
+      padding: 7px 16px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #222;
+      color: #e0e0e0;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: #2a2a35; }
+    .btn-danger { border-color: #7f1d1d; background: #1a0a0a; color: #fca5a5; }
+    .btn-danger:hover { background: #3b0f0f; }
+    a { color: inherit; text-decoration: none; }
+
+    /* ── Stats ── */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      padding: 1.5rem;
+    }
+    .stat-card {
+      background: #18181f;
+      border: 1px solid #2a2a35;
+      border-radius: 12px;
+      padding: 1rem 1.2rem;
+    }
+    .stat-val   { font-size: 1.8rem; font-weight: 700; color: #a78bfa; }
+    .stat-label { font-size: 0.75rem; color: #666; margin-top: 4px; }
+
+    /* ── Filters ── */
+    .filters {
+      padding: 0 1.5rem 1rem;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .filters input, .filters select {
+      background: #18181f;
+      border: 1px solid #2a2a35;
+      border-radius: 8px;
+      color: #e0e0e0;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .filters input:focus, .filters select:focus { border-color: #6c63ff; }
+
+    /* ── Table ── */
+    .table-wrap {
+      padding: 0 1.5rem 3rem;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    thead th {
+      text-align: left;
+      padding: 10px 12px;
+      color: #666;
+      font-weight: 600;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      border-bottom: 1px solid #2a2a35;
+      white-space: nowrap;
+    }
+    tbody tr {
+      border-bottom: 1px solid #1e1e26;
+      transition: background 0.1s;
+    }
+    tbody tr:hover { background: #1e1e26; }
+    tbody td { padding: 10px 12px; vertical-align: top; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .badge-mobile  { background: #2e1065; color: #c4b5fd; }
+    .badge-desktop { background: #1e3a5f; color: #93c5fd; }
+    .badge-windows { background: #1a2f1a; color: #86efac; }
+    .badge-ios     { background: #2d1b1b; color: #fca5a5; }
+    .badge-android { background: #1a2d1a; color: #86efac; }
+    .badge-mac     { background: #2a2a2a; color: #e5e7eb; }
+
+    .ip   { font-family: monospace; color: #facc15; font-size: 0.8rem; }
+    .time { color: #666; font-size: 0.75rem; white-space: nowrap; }
+    .ua   { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #555; }
+
+    .empty {
+      text-align: center;
+      padding: 4rem;
+      color: #444;
+    }
+    .empty h2 { font-size: 1.2rem; margin-bottom: 8px; }
+
+    .del-btn {
+      background: none;
+      border: none;
+      color: #555;
+      font-size: 0.9rem;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+    .del-btn:hover { color: #ef4444; background: #2a1010; border-radius: 6px; }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>📊 Scanner Dashboard</h1>
+  <div class="topbar-right">
+    <div class="live-dot"></div>
+    <span class="live-label">Live</span>
+    <a href="/"><button>📷 QR Code</button></a>
+    <a href="/map"><button>🗺 Live Map</button></a>
+    <button onclick="exportCSV()">⬇ Export CSV</button>
+    <button class="btn-danger" onclick="clearAll()">🗑 Clear All</button>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat-card">
+    <div class="stat-val" id="s-total">—</div>
+    <div class="stat-label">Total Scans</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-val" id="s-today">—</div>
+    <div class="stat-label">Today</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-val" id="s-mobile">—</div>
+    <div class="stat-label">Mobile</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-val" id="s-desktop">—</div>
+    <div class="stat-label">Desktop</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-val" id="s-unique">—</div>
+    <div class="stat-label">Unique IPs</div>
+  </div>
+</div>
+
+<div class="filters">
+  <input type="text" id="search" placeholder="Search by IP, OS, browser..." oninput="renderTable()" style="min-width:220px;">
+  <select id="filter-device" onchange="renderTable()">
+    <option value="">All devices</option>
+    <option value="Mobile">Mobile</option>
+    <option value="Desktop">Desktop</option>
+  </select>
+  <select id="filter-os" onchange="renderTable()">
+    <option value="">All OS</option>
+    <option value="Android">Android</option>
+    <option value="iOS">iOS</option>
+    <option value="Windows">Windows</option>
+    <option value="macOS">macOS</option>
+    <option value="Linux">Linux</option>
+  </select>
+  <span id="count-label" style="color:#666;font-size:0.82rem;margin-left:4px;"></span>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Time</th>
+        <th>IP Address</th>
+        <th>Device</th>
+        <th>OS</th>
+        <th>Browser</th>
+        <th>Screen</th>
+        <th>Timezone</th>
+        <th>Language</th>
+        <th>Connection</th>
+        <th>User Agent</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div id="empty" class="empty" style="display:none;">
+    <h2>No scans yet</h2>
+    <p>Share the QR code — data will appear here automatically.</p>
+  </div>
+</div>
+
+<script>
+let allScans = [];
+
+function osBadge(os) {
+  const map = { Android:'android', iOS:'ios', Windows:'windows', macOS:'mac', Linux:'windows' };
+  const cls = map[os] || 'desktop';
+  return `<span class="badge badge-${cls}">${os || 'Unknown'}</span>`;
+}
+
+function deviceBadge(d) {
+  const isMobile = d === 'Mobile';
+  return `<span class="badge badge-${isMobile?'mobile':'desktop'}">${isMobile?'📱 Mobile':'💻 Desktop'}</span>`;
+}
+
+function fmt(dt) {
+  const d = new Date(dt);
+  return d.toLocaleString(undefined, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+}
+
+function renderTable() {
+  const search  = document.getElementById('search').value.toLowerCase();
+  const fDevice = document.getElementById('filter-device').value;
+  const fOS     = document.getElementById('filter-os').value;
+
+  let scans = allScans.filter(s => {
+    if (fDevice && s.device_type !== fDevice) return false;
+    if (fOS && s.os !== fOS) return false;
+    if (search) {
+      const hay = [s.ip_address, s.os, s.browser, s.timezone, s.language, s.user_agent].join(' ').toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('count-label').textContent =
+    scans.length !== allScans.length ? `Showing ${scans.length} of ${allScans.length}` : '';
+
+  const tbody = document.getElementById('tbody');
+  if (!scans.length) {
+    tbody.innerHTML = '';
+    document.getElementById('empty').style.display = 'block';
+    return;
+  }
+  document.getElementById('empty').style.display = 'none';
+
+  tbody.innerHTML = scans.map((s, i) => `
+    <tr>
+      <td style="color:#555">${allScans.length - allScans.indexOf(s)}</td>
+      <td class="time">${fmt(s.scanned_at)}</td>
+      <td class="ip">${s.ip_address || '—'}</td>
+      <td>${deviceBadge(s.device_type)}</td>
+      <td>${osBadge(s.os)}</td>
+      <td>${s.browser || '—'} <span style="color:#555;font-size:0.75rem;">${(s.browser_version||'').split('.')[0]}</span></td>
+      <td style="white-space:nowrap">${s.screen_width||'?'}×${s.screen_height||'?'}</td>
+      <td style="color:#a78bfa;font-size:0.78rem;">${(s.timezone||'').replace('_',' ')}</td>
+      <td>${s.language || '—'}</td>
+      <td>${s.connection_type || '—'}</td>
+      <td class="ua" title="${s.user_agent||''}">${s.user_agent || '—'}</td>
+      <td><button class="del-btn" onclick="deleteScan(${s.id})">✕</button></td>
+    </tr>
+  `).join('');
+}
+
+function updateStats() {
+  const today    = new Date().toDateString();
+  const mobile   = allScans.filter(s => s.device_type === 'Mobile').length;
+  const desktop  = allScans.filter(s => s.device_type === 'Desktop').length;
+  const todayN   = allScans.filter(s => new Date(s.scanned_at).toDateString() === today).length;
+  const uniqueIP = new Set(allScans.map(s => s.ip_address)).size;
+
+  document.getElementById('s-total').textContent   = allScans.length;
+  document.getElementById('s-today').textContent   = todayN;
+  document.getElementById('s-mobile').textContent  = mobile;
+  document.getElementById('s-desktop').textContent = desktop;
+  document.getElementById('s-unique').textContent  = uniqueIP;
+}
+
+async function loadScans() {
+  try {
+    const res = await fetch('/api/scans');
+    allScans  = await res.json();
+    updateStats();
+    renderTable();
+  } catch(e) {
+    console.error(e);
+  }
+}
+
+async function deleteScan(id) {
+  if (!confirm('Delete this scan?')) return;
+  await fetch('/api/scans/' + id, { method: 'DELETE' });
+  loadScans();
+}
+
+async function clearAll() {
+  if (!confirm('Delete ALL scans? This cannot be undone.')) return;
+  for (const s of allScans) {
+    await fetch('/api/scans/' + s.id, { method: 'DELETE' });
+  }
+  loadScans();
+}
+
+function exportCSV() {
+  const cols = ['id','scanned_at','ip_address','device_type','os','browser','browser_version',
+    'platform','screen_width','screen_height','viewport_width','viewport_height',
+    'color_depth','pixel_ratio','orientation','touch_points','connection_type',
+    'downlink','rtt','timezone','language','languages','local_time',
+    'cookies_enabled','do_not_track','user_agent'];
+  const rows = [cols.join(',')];
+  for (const s of allScans) {
+    rows.push(cols.map(c => JSON.stringify(s[c] ?? '')).join(','));
+  }
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = `scans-${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+loadScans();
+setInterval(loadScans, 4000);
+</script>
+</body>
+</html>

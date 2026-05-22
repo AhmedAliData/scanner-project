@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Location Map</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0f0f13; color: #e0e0e0; height: 100vh; display: flex; flex-direction: column; }
+    .topbar {
+      background: #18181f; border-bottom: 1px solid #2a2a35;
+      padding: 0 1.2rem; height: 52px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-shrink: 0; z-index: 1000;
+    }
+    .topbar h1 { font-size: 1rem; font-weight: 600; }
+    .topbar-right { display: flex; gap: 8px; align-items: center; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    .live-label { font-size: 0.8rem; color: #22c55e; }
+    .btn { padding: 6px 14px; border-radius: 8px; border: 1px solid #333; background: #222; color: #e0e0e0; font-size: 0.82rem; cursor: pointer; text-decoration: none; }
+    .btn:hover { background: #2a2a35; }
+
+    .map-wrap { flex: 1; position: relative; }
+    #map { width: 100%; height: 100%; }
+
+    /* Sidebar */
+    .sidebar {
+      position: absolute; top: 10px; right: 10px; z-index: 999;
+      width: 280px; max-height: calc(100% - 20px);
+      background: rgba(18,18,25,0.95);
+      border: 1px solid #2a2a35; border-radius: 14px;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .sidebar-header {
+      padding: 12px 14px; border-bottom: 1px solid #2a2a35;
+      font-size: 0.82rem; font-weight: 600; color: #a78bfa;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .sidebar-list { overflow-y: auto; flex: 1; }
+    .scan-item {
+      padding: 10px 14px; border-bottom: 1px solid #1e1e26;
+      cursor: pointer; transition: background 0.1s;
+    }
+    .scan-item:hover { background: #1e1e26; }
+    .scan-item-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+    .scan-device { font-size: 0.82rem; font-weight: 600; }
+    .scan-time { font-size: 0.72rem; color: #555; }
+    .scan-coords { font-size: 0.75rem; color: #6c63ff; font-family: monospace; }
+    .scan-os { font-size: 0.75rem; color: #888; }
+    .no-gps { text-align: center; padding: 2rem; color: #555; font-size: 0.85rem; }
+    .count-badge { background: #6c63ff; color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 0.72rem; }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>🗺 Live Location Map</h1>
+  <div class="topbar-right">
+    <div class="live-dot"></div>
+    <span class="live-label">Live</span>
+    <a href="/dashboard" class="btn">📊 Dashboard</a>
+    <a href="/" class="btn">📷 QR Code</a>
+  </div>
+</div>
+
+<div class="map-wrap">
+  <div id="map"></div>
+
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <span>📍 Scanned Locations</span>
+      <span class="count-badge" id="loc-count">0</span>
+    </div>
+    <div class="sidebar-list" id="scan-list">
+      <div class="no-gps">No GPS data yet.<br>Share the QR code and ask scanners to allow location.</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// Init map
+const map = L.map('map').setView([20, 0], 2);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap contributors',
+  maxZoom: 19
+}).addTo(map);
+
+// Custom purple marker
+function makeIcon(color = '#6c63ff') {
+  return L.divIcon({
+    className: '',
+    html: `<div style="
+      width:32px;height:32px;border-radius:50% 50% 50% 0;
+      background:${color};border:3px solid #fff;
+      transform:rotate(-45deg);
+      box-shadow:0 2px 8px rgba(0,0,0,0.4);
+    "></div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+    popupAnchor: [0, -34]
+  });
+}
+
+let markers = {};
+let allScans = [];
+
+function fmt(dt) {
+  return new Date(dt).toLocaleString(undefined, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+}
+
+function isMobile(s) { return s.device_type === 'Mobile'; }
+
+async function loadLocations() {
+  try {
+    const res  = await fetch('/api/scans/locations');
+    const data = await res.json();
+
+    // Add new markers
+    for (const s of data) {
+      if (!markers[s.id] && s.latitude && s.longitude) {
+        const color  = isMobile(s) ? '#6c63ff' : '#22c55e';
+        const marker = L.marker([s.latitude, s.longitude], { icon: makeIcon(color) })
+          .addTo(map)
+          .bindPopup(`
+            <div style="font-family:sans-serif;min-width:180px;">
+              <b>${isMobile(s) ? '📱' : '💻'} ${s.device_type}</b><br>
+              <span style="color:#666;font-size:12px;">${s.os} · ${s.browser}</span><br>
+              <hr style="margin:6px 0;border-color:#eee;">
+              <span style="font-size:12px;">🌐 IP: <b>${s.ip_address}</b></span><br>
+              <span style="font-size:12px;">📍 ${parseFloat(s.latitude).toFixed(5)}, ${parseFloat(s.longitude).toFixed(5)}</span><br>
+              <span style="font-size:12px;">🕐 ${fmt(s.scanned_at)}</span><br>
+              <span style="font-size:12px;">🌍 ${s.timezone}</span>
+              <br><br>
+              <a href="https://maps.google.com/?q=${s.latitude},${s.longitude}" target="_blank"
+                style="background:#6c63ff;color:#fff;padding:4px 10px;border-radius:6px;text-decoration:none;font-size:12px;">
+                Open in Google Maps
+              </a>
+            </div>
+          `);
+        markers[s.id] = marker;
+      }
+    }
+
+    // Update sidebar
+    allScans = data;
+    document.getElementById('loc-count').textContent = data.length;
+
+    if (data.length === 0) {
+      document.getElementById('scan-list').innerHTML =
+        '<div class="no-gps">No GPS data yet.<br>Ask scanners to allow location.</div>';
+      return;
+    }
+
+    document.getElementById('scan-list').innerHTML = data.map(s => `
+      <div class="scan-item" onclick="flyTo(${s.latitude}, ${s.longitude}, ${s.id})">
+        <div class="scan-item-top">
+          <span class="scan-device">${isMobile(s)?'📱':'💻'} ${s.os}</span>
+          <span class="scan-time">${fmt(s.scanned_at)}</span>
+        </div>
+        <div class="scan-coords">${parseFloat(s.latitude).toFixed(4)}, ${parseFloat(s.longitude).toFixed(4)}</div>
+        <div class="scan-os">${s.browser} · ${s.ip_address}</div>
+      </div>
+    `).join('');
+
+  } catch(e) { console.error(e); }
+}
+
+function flyTo(lat, lng, id) {
+  map.flyTo([lat, lng], 15, { duration: 1.5 });
+  if (markers[id]) markers[id].openPopup();
+}
+
+// Auto-refresh every 5 seconds
+loadLocations();
+setInterval(loadLocations, 5000);
+</script>
+</body>
+</html>
